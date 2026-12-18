@@ -4,6 +4,16 @@
 
 RepoArch Simulator is a web-based application that analyzes Python GitHub repositories and automatically generates architecture visualizations, dependency insights, code analysis, and AI-powered explanations.
 
+## 🌐 Live Demo
+
+**Live Application:** https://repo-arch-simulator.vercel.app/
+
+**Backend API:** https://repoarch-simulator.onrender.com
+
+**API Documentation:** https://repoarch-simulator.onrender.com/docs
+
+Try the live application by entering a public GitHub repository URL.
+
 ## 🚀 Features
 
 - **GitHub Integration:** Connect and analyze GitHub repositories.
@@ -41,7 +51,6 @@ RepoArch Simulator is a web-based application that analyzes Python GitHub reposi
 
 ```text
 RepoArch/
-│
 ├── backend/
 │   ├── app/
 │   │   ├── services/
@@ -50,8 +59,7 @@ RepoArch/
 │   │   │   └── ai_service.py
 │   │   ├── main.py
 │   │   └── routes.py
-│   ├── requirements.txt
-│   └── .env
+│   └── requirements.txt
 │
 ├── frontend/
 │   ├── src/
@@ -71,9 +79,6 @@ RepoArch/
 
 ```bash
 git clone https://github.com/kovvurubalavardhanreddy748-debug/RepoArch-Simulator.git
-```
-
-```bash
 cd RepoArch-Simulator
 ```
 
@@ -81,11 +86,6 @@ cd RepoArch-Simulator
 
 ```bash
 cd backend
-```
-
-Create and activate a Python virtual environment, then install dependencies:
-
-```bash
 python -m venv .venv
 ```
 
@@ -95,13 +95,13 @@ Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install requirements:
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Configure the required environment variables in `backend/.env` according to the backend services.
+Configure the required environment variables in `backend/.env`. Keep your API keys private.
 
 Start the backend:
 
@@ -109,13 +109,9 @@ Start the backend:
 python -m uvicorn app.main:app --reload
 ```
 
-Backend API:
+Backend API: http://127.0.0.1:8000
 
-http://127.0.0.1:8000
-
-API documentation:
-
-http://127.0.0.1:8000/docs
+API documentation: http://127.0.0.1:8000/docs
 
 ### 3. Frontend Setup
 
@@ -123,35 +119,22 @@ Open another terminal:
 
 ```bash
 cd frontend
-```
-
-Install dependencies:
-
-```bash
 npm install
-```
-
-Start the frontend:
-
-```bash
 npm run dev
 ```
 
-Frontend:
-
-http://localhost:5173/
+Frontend: http://localhost:5173/
 
 ## 🔍 How to Use
 
-1. Start the backend and frontend servers.
-2. Open the application in your browser.
-3. Enter a GitHub repository URL.
-4. Click **Analyze Repository**.
-5. Explore repository statistics and Python files.
-6. View the architecture graph and dependencies.
-7. Select a Python file to inspect its AST analysis and source code.
-8. Use Gemini AI to explain the selected code.
-9. Download the analysis report as a PDF.
+1. Open the live application or run it locally.
+2. Enter a GitHub repository URL.
+3. Click **Analyze Repository**.
+4. Explore repository statistics and Python files.
+5. View the architecture graph and dependencies.
+6. Select a Python file to inspect its AST analysis and source code.
+7. Use Gemini AI to explain the selected code.
+8. Download the analysis report as a PDF.
 
 ## 🔗 API Endpoints
 
