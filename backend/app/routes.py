@@ -42,8 +42,9 @@ def analyze_code(request:CodeRequest):
     return result
 
 
+
 @router.get("/github/{owner}/{repo}/analyze")
-def analyze_github_file(owner: str, repo: str, path: str="readme.md"):
+def analyze_github_file(owner: str, repo: str, path: str = "readme.md"):
     try:
         source_code = get_github_file_content(owner, repo, path)
 
@@ -51,6 +52,7 @@ def analyze_github_file(owner: str, repo: str, path: str="readme.md"):
 
         return {
             "file": path,
+            "source_code": source_code,
             "analysis": result
         }
 
