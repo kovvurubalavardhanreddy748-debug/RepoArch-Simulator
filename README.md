@@ -1,3 +1,4 @@
+![RepoArch Simulator Banner](./assets/repoarch-banner.png)
 # RepoArch Simulator
 
 **GitHub Repository to Architecture Visualizer**
