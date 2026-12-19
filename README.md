@@ -1,6 +1,10 @@
 # RepoArch Simulator
 
 **GitHub Repository to Architecture Visualizer**
+![Python](https://img.shields.io/badge/Python-3.x-blue?logo=python)
+![React](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi)
+![Vite](https://img.shields.io/badge/Vite-Build_Tool-646CFF?logo=vite)
 
 ## 📌 About the Project
 
