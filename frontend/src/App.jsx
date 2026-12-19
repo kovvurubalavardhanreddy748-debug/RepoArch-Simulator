@@ -99,25 +99,34 @@ function App() {
   const [explanationLoading, setExplanationLoading] = useState(false);
 
   // Clear dashboard
-  function handleClear() {
-    setRepoUrl("");
-    setStats(null);
-    setSelectedFile(null);
-    setFileDetails(null);
-    setNodes([]);
-    setEdges([]);
-    setDependencySummary(null);
-    setHealth(null);
-    setComplexity(null);
-    setArchitectureSummary(null);
-    setExplanation(null);
-    setExplanationLoading(false);
-    setFileSearch("");
-    setError("");
-    setLoading(false);
-    setFileLoading(false);
-    setDependencyData(null);
-  }
+  // Clear dashboard
+function handleClear() {
+  console.log("Clear button clicked");
+
+  setRepoUrl("");
+  setStats(null);
+  setSelectedFile(null);
+  setFileDetails(null);
+
+  setNodes([]);
+  setEdges([]);
+
+  setDependencySummary(null);
+  setDependencyData(null);
+
+  setHealth(null);
+  setComplexity(null);
+  setArchitectureSummary(null);
+
+  setExplanation(null);
+  setExplanationLoading(false);
+
+  setFileSearch("");
+  setError("");
+
+  setLoading(false);
+  setFileLoading(false);
+}
 
   // Analyze repository
   async function handleAnalyze() {
@@ -696,17 +705,32 @@ function handleDownloadReport() {
             onChange={(e) => setRepoUrl(e.target.value)}
           />
 
-          <button onClick={handleAnalyze} disabled={loading}>
+          <button onClick={handleAnalyze} disabled={false}>
             {loading ? "Analyzing..." : "Analyze Repo"}
           </button>
 
-          <button
-            onClick={handleClear}
-            disabled={loading}
-            className="clear-button"
-          >
-            Clear
-          </button>
+         <button
+  type="button"
+  onClick={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    handleClear();
+  }}
+  disabled={false}
+  className="clear-button"
+  style={{
+    position: "relative",
+    zIndex: 10,
+    cursor: "pointer",
+    background: "#DC2626",
+    color: "white",
+    border: "none",
+    padding: "14px 25px",
+    borderRadius: "8px"
+  }}
+>
+  Clear
+</button>
         </div>
 
         {error && (
