@@ -12,6 +12,8 @@ RepoArch Simulator is a web-based application that analyzes Python GitHub reposi
 
 **API Documentation:** https://repoarch-simulator.onrender.com/docs
 
+
+
 Try the live application by entering a public GitHub repository URL.
 
 ## 🚀 Features
@@ -171,3 +173,29 @@ Developed as a Python-based GitHub Repository Architecture Visualization project
 ---
 
 **RepoArch Simulator — Understand Your Repository Architecture Visually.**
+
+## 📸 Project Screenshots
+
+### 1. Repository Architecture Dashboard
+
+![Dashboard](./screenshots/dashboard.webp)
+
+### 2. Repository Analysis Loading
+
+![Analysis Loading](./screenshots/analysis-loading.webp)
+
+### 3. Architecture Graph and File Inspector
+
+![Architecture Graph](./screenshots/architecture-graph.webp)
+
+### 4. Gemini Code Explanation
+
+![Gemini Explanation](./screenshots/gemini-explanation.webp)
+
+### 5. Gemini Explanation Details
+
+![Gemini Explanation Details](./screenshots/gemini-explanation-details.webp)
+
+## 📄 Complete Analysis Report
+
+[View the Complete Analysis Report (PDF)](./screenshots/analysis-report.pdf)
