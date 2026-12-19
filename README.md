@@ -198,4 +198,4 @@ Developed as a Python-based GitHub Repository Architecture Visualization project
 
 ## 📄 Complete Analysis Report
 
-[View the Complete Analysis Report (PDF)](./screenshots/analysis-report.pdf)
+[View Complete Analysis Report (PDF)](https://raw.githubusercontent.com/kovvurubalavardhanreddy748-debug/RepoArch-Simulator/main/screenshots/analysis-report.pdf)
