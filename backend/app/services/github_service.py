@@ -1,42 +1,112 @@
+
 import requests
 import base64
 import os
-from dotenv import load_dotenv
+import time
+import threading
+
+from copy import deepcopy
+from urllib.parse import quote
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
-env_path = Path(__file__).resolve().parents[2] / ".env"
-load_dotenv(dotenv_path=env_path, override=True)
+from dotenv import load_dotenv
 
-
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
-print("GitHub token loaded:",bool(GITHUB_TOKEN))
-
-HEADERS = {
-    "Authorization": f"Bearer {GITHUB_TOKEN}",
-    "Accept": "application/vnd.github+json"
-}
-auth_test = requests.get(
-    "https://api.github.com/user",
-    headers=HEADERS,
-    timeout=15
+from app.services.ast_service import (
+    analyze_python_code,
+    extract_dependencies,
+    generate_dependency_summary
 )
 
-print("GitHub authentication status:", auth_test.status_code)
 
-if auth_test.status_code == 200:
-    print("Authenticated as:", auth_test.json()["login"])
-else:
-    print("GitHub error:", auth_test.json().get("message"))
-from app.services.ast_service import (analyze_python_code,extract_dependencies,generate_dependency_summary)
+# Load environment variables
+env_path = Path(__file__).resolve().parents[2] / ".env"
+load_dotenv(dotenv_path=env_path)
 
-def get_github_repo(owner: str, repo: str):
-    url = f"https://api.github.com/repos/{owner}/{repo}"
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 
+
+# GitHub API headers
+HEADERS = {
+    "Accept": "application/vnd.github+json"
+}
+
+if GITHUB_TOKEN:
+    HEADERS["Authorization"] = f"Bearer {GITHUB_TOKEN}"
+
+
+BASE_URL = "https://api.github.com"
+
+# Cache duration: 5 minutes
+CACHE_TTL = 300
+
+# Maximum simultaneous file-processing tasks
+MAX_WORKERS = 8
+
+
+# General cache
+_cache = {}
+_cache_lock = threading.Lock()
+
+
+# Separate analysis locks for different repositories
+_analysis_cache = {}
+_analysis_locks = {}
+_analysis_locks_guard = threading.Lock()
+
+
+def get_cached(key):
+    with _cache_lock:
+        item = _cache.get(key)
+
+        if item and time.time() - item["time"] < CACHE_TTL:
+            return deepcopy(item["data"])
+
+        if item:
+            del _cache[key]
+
+    return None
+
+
+def set_cached(key, data):
+    with _cache_lock:
+        _cache[key] = {
+            "time": time.time(),
+            "data": deepcopy(data)
+        }
+
+
+def get_analysis_lock(key):
+    with _analysis_locks_guard:
+        if key not in _analysis_locks:
+            _analysis_locks[key] = threading.Lock()
+
+        return _analysis_locks[key]
+
+
+def github_request(url):
     response = requests.get(
         url,
         headers=HEADERS,
-        timeout=15
+        timeout=30
     )
+
+    if response.status_code == 403:
+        try:
+            message = response.json().get("message", "")
+        except ValueError:
+            message = response.text
+
+        if "rate limit" in message.lower():
+            reset = response.headers.get("X-RateLimit-Reset")
+
+            raise Exception(
+                "GitHub API rate limit exceeded. "
+                f"Reset timestamp: {reset}. "
+                "Please try again after the quota resets."
+            )
+
+        raise Exception(f"GitHub API access denied: {message}")
 
     if response.status_code != 200:
         raise Exception(
@@ -46,32 +116,71 @@ def get_github_repo(owner: str, repo: str):
     return response.json()
 
 
-def get_github_tree(owner: str, repo: str): #creates a fun named and its create a rep username and repo name 
-    repo_data = get_github_repo(owner, repo) #we will call the fun above due to it fetches the details above from github
+def get_github_repo(owner: str, repo: str):
+    key = f"repo:{owner}/{repo}"
 
-    branch = repo_data["default_branch"]  #it contains a branches in github repiratory like main,master etc...
+    cached = get_cached(key)
 
-    url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1"  #creates github api url
+    if cached is not None:
+        return cached
 
-    response = requests.get(url,headers=HEADERS, timeout=15)
+    url = f"{BASE_URL}/repos/{owner}/{repo}"
+    data = github_request(url)
 
-    if response.status_code != 200:
-        raise Exception("Unable to fetch repository structure")
+    set_cached(key, data)
 
-    return response.json()
+    return data
 
-#to read the actual code inside files
+
+def get_github_tree(owner: str, repo: str):
+    key = f"tree:{owner}/{repo}"
+
+    cached = get_cached(key)
+
+    if cached is not None:
+        return cached
+
+    repo_data = get_github_repo(owner, repo)
+
+    branch = repo_data["default_branch"]
+
+    url = (
+        f"{BASE_URL}/repos/{owner}/{repo}"
+        f"/git/trees/{quote(branch, safe='')}?recursive=1"
+    )
+
+    tree_data = github_request(url)
+
+    set_cached(key, tree_data)
+
+    return tree_data
+
+
 def get_github_file_content(owner: str, repo: str, path: str):
-    url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
+    key = f"file:{owner}/{repo}/{path}"
 
-    response = requests.get(url,headers=HEADERS, timeout=15)
+    cached = get_cached(key)
 
-    if response.status_code != 200:
-        raise Exception("Unable to fetch file content")
+    if cached is not None:
+        return cached
 
-    file_data = response.json()
+    encoded_path = quote(path, safe="/")
 
-    content = base64.b64decode(file_data["content"]).decode("utf-8")
+    url = (
+        f"{BASE_URL}/repos/{owner}/{repo}"
+        f"/contents/{encoded_path}"
+    )
+
+    file_data = github_request(url)
+
+    if file_data.get("encoding") != "base64":
+        raise Exception(f"Unsupported file encoding: {path}")
+
+    content = base64.b64decode(
+        file_data["content"]
+    ).decode("utf-8")
+
+    set_cached(key, content)
 
     return content
 
@@ -81,98 +190,188 @@ def get_all_python_files(owner: str, repo: str):
 
     python_files = [
         item["path"]
-        for item in tree_data["tree"]
-        if item["type"] == "blob" #selects files only
-        and item["path"].endswith(".py")
+        for item in tree_data.get("tree", [])
+        if item.get("type") == "blob"
+        and item.get("path", "").endswith(".py")
     ]
 
     return python_files
 
 
+def _process_python_file(args):
+    owner, repo, file_path = args
+
+    try:
+        source_code = get_github_file_content(
+            owner,
+            repo,
+            file_path
+        )
+
+        analysis = analyze_python_code(source_code)
+        dependencies = extract_dependencies(source_code)
+
+        return {
+            "file": file_path,
+            "analysis": analysis,
+            "dependencies": dependencies
+        }
+
+    except Exception as e:
+        return {
+            "file": file_path,
+            "error": str(e)
+        }
 
 
-
-def analyze_all_python_files(owner: str, repo: str): #if suppose they given 100 of files it helps to summarize the all the data automatically
+def _build_repository_analysis(owner: str, repo: str):
     python_files = get_all_python_files(owner, repo)
 
-    results = []
+    file_analysis = []
+    dependency_analysis = []
 
     total_functions = 0
     total_classes = 0
     total_imports = 0
 
-    for file_path in python_files:
-        try:
-            source_code = get_github_file_content(
-                owner, repo, file_path
-            )
+    if not python_files:
+        return {
+            "total_python_files": 0,
+            "total_functions": 0,
+            "total_classes": 0,
+            "total_imports": 0,
+            "results": [],
+            "dependencies": []
+        }
 
-            analysis = analyze_python_code(source_code)
+    # Process multiple files concurrently.
+    tasks = [
+        (owner, repo, file_path)
+        for file_path in python_files
+    ]
 
-            total_functions += len(analysis.get("functions", []))
-            total_classes += len(analysis.get("classes", []))
-            total_imports += len(analysis.get("imports", []))
+    with ThreadPoolExecutor(
+        max_workers=min(MAX_WORKERS, len(tasks))
+    ) as executor:
 
-            results.append({
-                "file": file_path,
-                "analysis": analysis
+        processed_files = list(
+            executor.map(_process_python_file, tasks)
+        )
+
+    # Preserve the original file order.
+    for item in processed_files:
+
+        if "error" in item:
+            error = item["error"]
+
+            # Stop the analysis if GitHub quota is exhausted.
+            if "rate limit exceeded" in error.lower():
+                raise Exception(error)
+
+            file_analysis.append({
+                "file": item["file"],
+                "error": error
             })
 
-        except Exception as e:
-            results.append({
-                "file": file_path,
-                "error": str(e)
+            dependency_analysis.append({
+                "file": item["file"],
+                "error": error
             })
+
+            continue
+
+        analysis = item["analysis"]
+        dependencies = item["dependencies"]
+
+        file_analysis.append({
+            "file": item["file"],
+            "analysis": analysis
+        })
+
+        dependency_analysis.append({
+            "file": item["file"],
+            "dependencies": dependencies
+        })
+
+        total_functions += len(
+            analysis.get("functions", [])
+        )
+
+        total_classes += len(
+            analysis.get("classes", [])
+        )
+
+        total_imports += len(
+            analysis.get("imports", [])
+        )
 
     return {
         "total_python_files": len(python_files),
         "total_functions": total_functions,
         "total_classes": total_classes,
         "total_imports": total_imports,
-        "results": results
+        "results": file_analysis,
+        "dependencies": dependency_analysis
+    }
+
+
+def get_repository_analysis(owner: str, repo: str):
+    key = f"analysis:{owner}/{repo}"
+
+    # Different repositories can be analyzed independently.
+    lock = get_analysis_lock(key)
+
+    with lock:
+        with _analysis_locks_guard:
+            cached = _analysis_cache.get(key)
+
+        if cached and time.time() - cached["time"] < CACHE_TTL:
+            return deepcopy(cached["data"])
+
+        result = _build_repository_analysis(owner, repo)
+
+        with _analysis_locks_guard:
+            _analysis_cache[key] = {
+                "time": time.time(),
+                "data": deepcopy(result)
+            }
+
+        return result
+
+
+def analyze_all_python_files(owner: str, repo: str):
+    result = get_repository_analysis(owner, repo)
+
+    return {
+        "total_python_files": result["total_python_files"],
+        "total_functions": result["total_functions"],
+        "total_classes": result["total_classes"],
+        "total_imports": result["total_imports"],
+        "results": result["results"]
     }
 
 
 def analyze_repository_dependencies(owner: str, repo: str):
-    python_files = get_all_python_files(owner, repo)
+    result = get_repository_analysis(owner, repo)
 
-    results = []
+    return result["dependencies"]
 
-    for file_path in python_files:
-        try:
-            source_code = get_github_file_content(
-                owner, repo, file_path
-            )
-
-            dependencies = extract_dependencies(source_code)
-
-            results.append({
-                "file": file_path,
-                "dependencies": dependencies
-            })
-
-        except Exception as e:
-            results.append({
-                "file": file_path,
-                "error": str(e)
-            })
-
-    return results
 
 def generate_repository_statistics(owner: str, repo: str):
-    analysis = analyze_all_python_files(owner, repo)
+    result = get_repository_analysis(owner, repo)
 
-    dependencies = analyze_repository_dependencies(owner, repo)
-
-    dependency_summary = generate_dependency_summary(dependencies)
+    dependency_summary = generate_dependency_summary(
+        result["dependencies"]
+    )
 
     return {
-        "total_python_files": analysis["total_python_files"],
-        "total_functions": analysis["total_functions"],
-        "total_classes": analysis["total_classes"],
-        "total_imports": analysis["total_imports"],
+        "total_python_files": result["total_python_files"],
+        "total_functions": result["total_functions"],
+        "total_classes": result["total_classes"],
+        "total_imports": result["total_imports"],
         "total_dependencies": dependency_summary["total_dependencies"]
     }
+
 
 def check_repository_health(owner: str, repo: str):
     statistics = generate_repository_statistics(owner, repo)

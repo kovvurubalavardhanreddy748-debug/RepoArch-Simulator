@@ -8,17 +8,10 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
 import {
-  getRepositoryStatistics,
+  getDashboardData,
   getFileAnalysis,
-  getPythonFiles,
-  getRepositoryDependencies,
-  getDependencySummary,
-  getRepositoryHealth,
-  getRepositoryComplexity,
-  getArchitectureSummary,
   explainCode,
 } from "./api";
-
 import {
   ReactFlow,
   Background,
@@ -128,180 +121,179 @@ function handleClear() {
   setFileLoading(false);
 }
 
-  // Analyze repository
-  async function handleAnalyze() {
-    try {
-      setLoading(true);
-      setError("");
+  // Analyze repository// Analyze repository - Faster Parallel Version
 
-      setStats(null);
-      setSelectedFile(null);
-      setFileDetails(null);
-      setNodes([]);
-      setEdges([]);
-      setDependencySummary(null);
-      setHealth(null);
-      setComplexity(null);
-      setArchitectureSummary(null);
-      setExplanation(null);
-      setExplanationLoading(false);
-      setFileSearch("");
+async function handleAnalyze() {
+  try {
+    setLoading(true);
+    setError("");
 
-      const parts = repoUrl.trim().replace(/\/$/, "").split("/");
-      const repo = parts[parts.length - 1].replace(/\.git$/, "");
-      const owner = parts[parts.length - 2];
+    setStats(null);
+    setSelectedFile(null);
+    setFileDetails(null);
+    setNodes([]);
+    setEdges([]);
+    setDependencySummary(null);
+    setDependencyData(null);
+    setHealth(null);
+    setComplexity(null);
+    setArchitectureSummary(null);
+    setExplanation(null);
+    setExplanationLoading(false);
+    setFileSearch("");
 
-      if (!owner || !repo || !repoUrl.includes("github.com")) {
-        throw new Error("Enter a valid GitHub repository URL.");
+    const parts = repoUrl.trim().replace(/\/$/, "").split("/");
+    const repo = parts[parts.length - 1].replace(/\.git$/, "");
+    const owner = parts[parts.length - 2];
+
+    if (!owner || !repo || !repoUrl.includes("github.com")) {
+      throw new Error("Enter a valid GitHub repository URL.");
+    }
+
+    // One combined API request
+    const dashboardData = await getDashboardData(owner, repo);
+
+    console.log("Dashboard Data:", dashboardData);
+
+    // Update dashboard sections
+    setStats(dashboardData.statistics);
+    setDependencySummary(dashboardData.dependency_summary);
+    setHealth(dashboardData.health);
+    setComplexity(
+      dashboardData.complexity?.complexity_analysis
+    );
+    setArchitectureSummary(dashboardData.architecture);
+    setDependencyData(dashboardData.dependencies);
+
+    // Get Python files
+    const pythonFiles =
+      dashboardData.python_files?.python_files || [];
+
+    // Create architecture graph nodes
+    const newNodes = pythonFiles.map((file, index) => {
+      let nodeColor = "#172554";
+      let borderColor = "#818cf8";
+      let category = "Python File";
+
+      if (file.includes("routes")) {
+        nodeColor = "#164e63";
+        borderColor = "#22d3ee";
+        category = "API Routes";
+      } else if (file.includes("services")) {
+        nodeColor = "#14532d";
+        borderColor = "#4ade80";
+        category = "Service";
+      } else if (file.includes("main.py")) {
+        nodeColor = "#7c2d12";
+        borderColor = "#fb923c";
+        category = "Main File";
       }
 
-      // Fetch repository statistics
-      const statsData = await getRepositoryStatistics(owner, repo);
-      setStats(statsData);
+      return {
+        id: String(index + 1),
+        position: { x: 0, y: 0 },
+        data: {
+          label: file,
+          category,
+        },
+        style: {
+          background: nodeColor,
+          color: "white",
+          padding: 12,
+          borderRadius: 10,
+          width: 280,
+          minHeight: 80,
+          whiteSpace: "normal",
+          overflowWrap: "anywhere",
+          textAlign: "center",
+          fontSize: 13,
+          fontWeight: 600,
+          border: `2px solid ${borderColor}`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 4px 15px rgba(0,0,0,0.25)",
+        },
+      };
+    });
 
-      // Fetch dependency summary
-      const summaryData = await getDependencySummary(owner, repo);
-      setDependencySummary(summaryData);
+    // Map Python files to graph node IDs
+    const fileToNodeId = new Map(
+      pythonFiles.map((file, index) => [
+        file,
+        String(index + 1),
+      ])
+    );
 
-      // Fetch repository health
-      const healthData = await getRepositoryHealth(owner, repo);
-      setHealth(healthData);
+    const moduleToFile = new Map(
+      pythonFiles.map((file) => [
+        file.split("/").pop().replace(".py", ""),
+        file,
+      ])
+    );
 
-      // Fetch repository complexity
-      const complexityData = await getRepositoryComplexity(owner, repo);
+    // Create dependency graph edges
+    const newEdges = [];
+    const addedEdges = new Set();
 
-      console.log("Complexity API Data:", complexityData);
+    (
+      dashboardData.dependencies?.dependency_analysis || []
+    ).forEach((item) => {
+      const sourceId = fileToNodeId.get(item.file);
 
-      const complexityResult = complexityData.complexity_analysis;
-      setComplexity(complexityResult);
+      if (!sourceId) return;
 
-      // Fetch architecture summary
-      const architectureData = await getArchitectureSummary(owner, repo);
-      setArchitectureSummary(architectureData);
+      (item.dependencies || []).forEach((dependency) => {
+        const moduleName = dependency.split(".").pop();
+        const targetFile = moduleToFile.get(moduleName);
 
-      console.log("Architecture Summary:", architectureData);
+        if (!targetFile) return;
 
-      // Fetch Python files
-      const filesData = await getPythonFiles(owner, repo);
-      const pythonFiles = filesData.python_files;
+        const targetId = fileToNodeId.get(targetFile);
+        const edgeId = `${sourceId}-${targetId}`;
 
-      
-const newNodes = pythonFiles.map((file, index) => {
-  let nodeColor = "#172554";
-  let borderColor = "#818cf8";
-  let category = "Python File";
+        if (
+          sourceId !== targetId &&
+          !addedEdges.has(edgeId)
+        ) {
+          addedEdges.add(edgeId);
 
-  if (file.includes("routes")) {
-    nodeColor = "#164e63";
-    borderColor = "#22d3ee";
-    category = "API Routes";
-  } else if (file.includes("services")) {
-    nodeColor = "#14532d";
-    borderColor = "#4ade80";
-    category = "Service";
-  } else if (file.includes("main.py")) {
-    nodeColor = "#7c2d12";
-    borderColor = "#fb923c";
-    category = "Main File";
-  }
-
-  return {
-    id: String(index + 1),
-    position: {
-      x: 0,
-      y: 0,
-    },
-    data: {
-      label: file,
-      category,
-    },
-    style: {
-      background: nodeColor,
-      color: "white",
-      padding: 12,
-      borderRadius: 10,
-      width: 280,
-      minHeight: 80,
-      whiteSpace: "normal",
-      overflowWrap: "anywhere",
-      textAlign: "center",
-      fontSize: 13,
-      fontWeight: 600,
-      border: `2px solid ${borderColor}`,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      boxShadow: "0 4px 15px rgba(0,0,0,0.25)",
-    },
-  };
-});
-
-      // Fetch repository dependencies
-     const dependencyResult = await getRepositoryDependencies(owner, repo);
-
-setDependencyData(dependencyResult);
-      const fileToNodeId = new Map(
-        pythonFiles.map((file, index) => [file, String(index + 1)])
-      );
-
-      const moduleToFile = new Map(
-        pythonFiles.map((file) => [
-          file.split("/").pop().replace(".py", ""),
-          file,
-        ])
-      );
-
-      const newEdges = [];
-      const addedEdges = new Set();
-
-      dependencyResult.dependency_analysis.forEach((item) => {
-        const sourceId = fileToNodeId.get(item.file);
-
-        if (!sourceId) return;
-
-        item.dependencies.forEach((dependency) => {
-          const moduleName = dependency.split(".").pop();
-          const targetFile = moduleToFile.get(moduleName);
-
-          if (!targetFile) return;
-
-          const targetId = fileToNodeId.get(targetFile);
-          const edgeId = `${sourceId}-${targetId}`;
-
-          if (sourceId !== targetId && !addedEdges.has(edgeId)) {
-            addedEdges.add(edgeId);
-
-            newEdges.push({
-              id: edgeId,
-              source: sourceId,
-              target: targetId,
-              animated: true,
-              type: "smoothstep",
-              style: {
-                stroke: "#818cf8",
-                strokeWidth: 2,
-              },
-              markerEnd: {
-                type: "arrowclosed",
-                color: "#818cf8",
-              },
-            });
-          }
-        });
+          newEdges.push({
+            id: edgeId,
+            source: sourceId,
+            target: targetId,
+            animated: true,
+            type: "smoothstep",
+            style: {
+              stroke: "#818cf8",
+              strokeWidth: 2,
+            },
+            markerEnd: {
+              type: "arrowclosed",
+              color: "#818cf8",
+            },
+          });
+        }
       });
+    });
 
-      // Automatically arrange nodes
-      const layouted = getLayoutedElements(newNodes, newEdges);
+    // Automatically arrange architecture graph
+    const layouted = getLayoutedElements(
+      newNodes,
+      newEdges
+    );
 
-      setNodes(layouted.nodes);
-      setEdges(layouted.edges);
+    setNodes(layouted.nodes);
+    setEdges(layouted.edges);
 
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+  } catch (err) {
+    console.error("Repository Analysis Error:", err);
+    setError(err.message || "Failed to analyze repository.");
+  } finally {
+    setLoading(false);
   }
+}
+
 
   // Analyze selected Python file
   async function handleFileClick(filePath) {
@@ -705,7 +697,7 @@ function handleDownloadReport() {
             onChange={(e) => setRepoUrl(e.target.value)}
           />
 
-          <button onClick={handleAnalyze} disabled={false}>
+          <button onClick={handleAnalyze} disabled={loading}>
             {loading ? "Analyzing..." : "Analyze Repo"}
           </button>
 

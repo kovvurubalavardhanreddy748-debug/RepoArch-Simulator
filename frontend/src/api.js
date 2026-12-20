@@ -1,5 +1,5 @@
 
-const API_BASE_URL = "https://repoarch-simulator.onrender.com";
+const API_BASE_URL = "http://127.0.0.1:8000";
 
 export async function getRepositoryStatistics(owner, repo) {
   const response = await fetch(
@@ -116,6 +116,21 @@ export async function explainCode(sourceCode) {
 
   if (!response.ok) {
     throw new Error("Failed to explain code");
+  }
+
+  return await response.json();
+}
+
+export async function getDashboardData(owner, repo) {
+  const response = await fetch(
+    `${API_BASE_URL}/github/${owner}/${repo}/dashboard`
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || "Failed to analyze repository"
+    );
   }
 
   return await response.json();
