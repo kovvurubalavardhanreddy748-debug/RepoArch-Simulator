@@ -705,7 +705,23 @@ function handleDownloadReport() {
   Clear
 </button>
         </div>
-
+        {loading && (
+  <div
+    role="status"
+    style={{
+      marginTop: "16px",
+      padding: "16px",
+      background: "#172554",
+      color: "#bfdbfe",
+      borderRadius: "8px",
+    }}
+  >
+    <strong>Analyzing repository...</strong>
+    <p>
+      Please wait. This may take up to 2 minutes.
+    </p>
+  </div>
+)}
         {error && (
           <p style={{ color: "#f87171" }}>{error}</p>
         )}
@@ -1318,12 +1334,14 @@ function handleDownloadReport() {
             </div>
 
             {explanationLoading && (
-              <div className="ast-card">
-                <h3>Gemini is analyzing your code...</h3>
-                <p>Please wait while your explanation is generated.</p>
-              </div>
-            )}
-
+  <div className="ast-card" role="status">
+    <h3>Gemini is analyzing your code...</h3>
+    <p>
+      Please wait. Generating your AI explanation
+      may take up to 2 minutes.
+    </p>
+  </div>
+)}
             {explanation && (
               <div className="ast-card">
                 <div className="markdown-explanation">
