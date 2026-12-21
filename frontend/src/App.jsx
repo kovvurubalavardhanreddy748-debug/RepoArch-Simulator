@@ -23,52 +23,33 @@ import "@xyflow/react/dist/style.css";
 import "./App.css";
 
 // Automatically arrange architecture graph nodes
+
+
 function getLayoutedElements(nodes, edges) {
-  const graph = new dagre.graphlib.Graph();
-
-  graph.setDefaultEdgeLabel(() => ({}));
-
-  graph.setGraph({
-    rankdir: "TB",
-    nodesep: 80,
-    ranksep: 120,
-    marginx: 60,
-    marginy: 60,
-  });
-
   const nodeWidth = 280;
   const nodeHeight = 80;
 
-  nodes.forEach((node) => {
-    graph.setNode(node.id, {
-      width: nodeWidth,
-      height: nodeHeight,
-    });
-  });
+  const columns = 5;
+  const horizontalGap = 70;
+  const verticalGap = 70;
 
-  edges.forEach((edge) => {
-    graph.setEdge(edge.source, edge.target);
-  });
-
-  dagre.layout(graph);
-
-  const layoutedNodes = nodes.map((node) => {
-    const position = graph.node(node.id);
-
-    return {
-      ...node,
-      position: {
-        x: position.x - nodeWidth / 2,
-        y: position.y - nodeHeight / 2,
-      },
-    };
-  });
+  const layoutedNodes = nodes.map((node, index) => ({
+    ...node,
+    position: {
+      x: 60 + (index % columns) * (nodeWidth + horizontalGap),
+      y:
+        60 +
+        Math.floor(index / columns) * (nodeHeight + verticalGap),
+    },
+  }));
 
   return {
     nodes: layoutedNodes,
     edges,
   };
 }
+
+
 
 function App() {
   const [selectedFile, setSelectedFile] = useState(null);
@@ -262,7 +243,7 @@ async function handleAnalyze() {
             id: edgeId,
             source: sourceId,
             target: targetId,
-            animated: true,
+            animated:false,
             type: "smoothstep",
             style: {
               stroke: "#818cf8",
@@ -1000,20 +981,29 @@ function handleDownloadReport() {
                   overflow: "hidden",
                 }}
               >
-                <ReactFlow
-                  key={nodes.length}
-                 nodes={highlightedNodes}
-                  edges={filteredEdges}
-                  fitView
-                  fitViewOptions={{
-                    padding: 0.1,
-                    minZoom: 0.1,
-                    maxZoom: 1.2,
-                  }}
-                  onNodeClick={(event, node) =>
-                    handleFileClick(node.data.label)
-                  }
-                >
+               <ReactFlow
+  key={nodes.length}
+  nodes={highlightedNodes}
+  edges={filteredEdges}
+  fitView
+  panOnDrag={true}
+  selectionOnDrag={false}
+  panOnScroll={false}
+  zoomOnScroll={true}
+  zoomOnPinch={true}
+  zoomOnDoubleClick={true}
+  nodesDraggable={true}
+  minZoom={0.02}
+  maxZoom={2}
+  fitViewOptions={{
+    padding: 0.2,
+    minZoom: 0.02,
+    maxZoom: 1.2,
+  }}
+  onNodeClick={(event, node) =>
+    handleFileClick(node.data.label)
+  }
+>
                   <Background
                     color="#334155"
                     gap={24}
@@ -1028,15 +1018,7 @@ function handleDownloadReport() {
                     }}
                   />
 
-                  <MiniMap
-                    nodeColor="#6366f1"
-                    maskColor="rgba(15, 23, 42, 0.7)"
-                    style={{
-                      background: "#1e293b",
-                      border: "1px solid #475569",
-                      borderRadius: "10px",
-                    }}
-                  />
+                 
                 </ReactFlow>
               </div>
             </div>

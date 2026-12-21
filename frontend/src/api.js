@@ -1,6 +1,5 @@
 
-const API_BASE_URL = "http://127.0.0.1:8000";
-
+const API_BASE_URL = "https://repoarch-simulator.onrender.com";
 export async function getRepositoryStatistics(owner, repo) {
   const response = await fetch(
     `${API_BASE_URL}/github/${owner}/${repo}/statistics`
@@ -114,9 +113,11 @@ export async function explainCode(sourceCode) {
     }),
   });
 
-  if (!response.ok) {
-    throw new Error("Failed to explain code");
-  }
+ if (!response.ok) {
+  const errorText = await response.text();
+  console.error("Explain Code response:", errorText);
+  throw new Error(`Failed to explain code (${response.status})`);
+}
 
   return await response.json();
 }
